@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Mini Dig Ophelia — Camera Debugger</title>
+    <link rel="icon" href="data:," />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/static/debugger.css" />
+  </head>
+  <body class="loading">
+    <header id="page-header">
+      <h1 id="title">Camera Debugger</h1>
+      <div id="status-bar">
+        <span id="status-fps">FPS: —</span>
+        <span id="status-model">Model: —</span>
+        <span id="status-boards">Boards: —</span>
+        <span id="status-host">Host: —</span>
+      </div>
+    </header>
+
+    <main id="app">
+      <section id="matrix-panel" aria-label="Matrix">
+        <div id="matrix-view">
+          <img id="stream" alt="Camera with person mask" />
+          <div id="grid-display"></div>
+          <div id="board-mode-banner" hidden></div>
+        </div>
+      </section>
+
+      <section id="controls" aria-label="Controls">
+        <div id="view-panel" class="tool-panel">
+          <div class="parts-container">
+            <span class="control-label">Detect</span>
+            <div id="parts-buttons" class="parts-grid"></div>
+          </div>
+
+          <div class="slider-container">
+            <div class="slider-wrapper">
+              <input
+                type="range"
+                id="confidence-slider"
+                class="range-slider"
+                aria-label="Confidence"
+                min="0"
+                max="100"
+                step="1"
+                value="50"
+              />
+              <span class="slider-text" aria-hidden="true">
+                <span>Confidence</span>
+                <span id="confidence-value" class="value">0.50</span>
+              </span>
+            </div>
+          </div>
+
+          <div class="slider-container">
+            <div class="slider-wrapper">
+              <input
+                type="range"
+                id="cell-coverage-slider"
+                class="range-slider"
+                aria-label="Cell fill"
+                min="0"
+                max="100"
+                step="1"
+                value="35"
+              />
+              <span class="slider-text" aria-hidden="true">
+                <span>Cell fill</span>
+                <span id="cell-coverage-value" class="value">0.35</span>
+              </span>
+            </div>
+          </div>
+
+          <div class="slider-container">
+            <div class="slider-wrapper">
+              <input
+                type="range"
+                id="smoothing-slider"
+                class="range-slider"
+                aria-label="Smoothing"
+                min="0"
+                max="100"
+                step="1"
+                value="15"
+              />
+              <span class="slider-text" aria-hidden="true">
+                <span>Smoothing</span>
+                <span id="smoothing-value" class="value">0.15</span>
+              </span>
+            </div>
+          </div>
+
+          <div class="slider-container" id="brightness-container">
+            <div class="slider-wrapper">
+              <input
+                type="range"
+                id="brightness-slider"
+                class="range-slider"
+                aria-label="Brightness"
+                min="0"
+                max="100"
+                step="1"
+                value="2"
+              />
+              <span class="slider-text" aria-hidden="true">
+                <span>Brightness</span>
+                <span id="brightness-value" class="value">2%</span>
+              </span>
+            </div>
+          </div>
+
+          <div class="color-container">
+            <label for="led-color-input" class="control-label">
+              LED colour <span id="led-color-value" class="value">#FFFFFF</span>
+            </label>
+            <input type="color" id="led-color-input" value="#ffffff" />
+          </div>
+
+          <div id="preview-container" class="button-group">
+            <span class="control-label">Preview</span>
+            <div id="preview-buttons" class="buttons-container">
+              <button class="toggle-btn" data-preview="overlay">Overlay</button>
+              <button class="toggle-btn" data-preview="mask">Mask</button>
+              <button class="toggle-btn" data-preview="confidence">Confidence</button>
+              <button class="toggle-btn" data-preview="off">Off</button>
+            </div>
+          </div>
+
+          <div class="buttons-container">
+            <button id="skeleton-btn" class="toggle-btn">Skeleton</button>
+            <button id="invert-btn" class="toggle-btn">Invert</button>
+          </div>
+        </div>
+
+        <div id="probe-panel" class="tool-panel">
+          <div class="button-group">
+            <span class="control-label">Boards</span>
+            <div id="board-mode-buttons" class="buttons-container">
+              <button class="toggle-btn" data-board-mode="live">Live</button>
+              <button class="toggle-btn" data-board-mode="id">Show ID</button>
+              <button class="toggle-btn" data-board-mode="off">Off</button>
+            </div>
+          </div>
+
+          <div class="probe-header">
+            <button id="probe-toggle-btn" class="toggle-btn">Wiring probe</button>
+            <span id="probe-status" class="probe-status">off</span>
+          </div>
+          <div id="probe-readout">
+            <span>index <strong id="probe-index">0</strong></span>
+            <span>tile <strong id="probe-tile">0</strong></span>
+            <span>module <strong id="probe-module">0</strong></span>
+          </div>
+          <div id="probe-module-buttons" class="module-grid"></div>
+          <div id="probe-mode-buttons" class="buttons-container">
+            <button id="probe-mode-cell-btn" class="toggle-btn" data-mode="cell" disabled>Cell</button>
+            <button id="probe-mode-row-btn" class="toggle-btn" data-mode="row" disabled>Row</button>
+            <button id="probe-mode-col-btn" class="toggle-btn" data-mode="col" disabled>Col</button>
+            <button id="probe-mode-paint-btn" class="toggle-btn" data-mode="paint" disabled>Paint</button>
+          </div>
+          <div class="buttons-container">
+            <button id="probe-prev-btn" class="toggle-btn" disabled>Prev</button>
+            <button id="probe-auto-btn" class="toggle-btn" disabled>Auto</button>
+            <button id="probe-next-btn" class="toggle-btn" disabled>Next</button>
+            <button id="probe-clear-btn" class="toggle-btn" disabled>Clear</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <script src="/static/js/state.js"></script>
+    <script src="/static/js/grid.js"></script>
+    <script src="/static/js/controls.js"></script>
+    <script src="/static/js/probe.js"></script>
+    <script src="/static/js/main.js"></script>
+  </body>
+</html>

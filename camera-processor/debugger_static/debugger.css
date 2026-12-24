@@ -1,0 +1,601 @@
+/* Mini Dig Ophelia — camera debugger
+   The page always fits the viewport (100dvh × 100vw, no page scroll):
+   - wide / landscape: matrix left, controls right (controls scroll inside)
+   - portrait / phone: matrix on top, controls below (controls scroll inside)
+   The matrix is sized from its own box (container query units), so it is
+   always as large as possible without overflowing. */
+
+:root {
+  --color-1: rgb(11, 11, 11);
+  --color-2: #0a0a0a;
+  --color-3: #1a1a1a;
+  --color-4: #2a2a2a;
+  --color-5: #2a0a0a;
+  --color-7: #5a0a0a;
+  --color-8: #c84a4a;
+  --text-1: #c8c8c8;
+  --text-2: #e0e0e0;
+  --text-dim: #8a8a8a;
+  --matrix-rows: 8;
+  --matrix-cols: 8;
+  --cell-aspect-w: 1;
+  --cell-aspect-h: 1;
+  /* width / height of the matrix — set from JS */
+  --matrix-ratio: 1;
+  /* Mini: LED colour chosen in the debugger (set from JS) */
+  --led-color: #ffffff;
+  --led-text: #111111;
+  --gap: 10px;
+  --controls-w: clamp(260px, 30vw, 380px);
+  --btn-h: 30px;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--color-1);
+}
+
+body {
+  height: 100dvh;
+  width: 100vw;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  padding: max(var(--gap), env(safe-area-inset-top)) max(var(--gap), env(safe-area-inset-right))
+    max(var(--gap), env(safe-area-inset-bottom)) max(var(--gap), env(safe-area-inset-left));
+  font-family: "Orbitron", "Courier New", monospace;
+  color: var(--text-1);
+}
+
+/* --- Header: one compact line --------------------------------------------- */
+
+#page-header {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+#title {
+  font-size: 0.95rem;
+  font-weight: 700;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+#status-bar {
+  display: flex;
+  gap: 14px;
+  min-width: 0;
+  font-size: 0.62rem;
+  letter-spacing: 0.5px;
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+#status-bar span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* --- Main area ------------------------------------------------------------ */
+
+#app {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--controls-w);
+  gap: var(--gap);
+}
+
+#matrix-panel {
+  min-width: 0;
+  min-height: 0;
+  container-type: size;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Largest box with the matrix aspect that fits the panel. */
+#matrix-view {
+  position: relative;
+  width: min(100cqw, calc(100cqh * var(--matrix-ratio)));
+  aspect-ratio: var(--matrix-ratio);
+  background: var(--color-2);
+  border: 1px solid var(--color-4);
+  container-type: inline-size;
+}
+
+#stream {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  z-index: 1;
+}
+
+#grid-display {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(var(--matrix-cols), 1fr);
+  grid-template-rows: repeat(var(--matrix-rows), 1fr);
+  gap: 1px;
+  padding: 4px;
+  z-index: 2;
+}
+
+.grid-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  /* text scales with the cell (cqw = matrix width) */
+  font-family: "Courier New", monospace;
+  font-size: clamp(7px, calc(100cqw / var(--matrix-cols) * 0.22), 13px);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  color: rgba(255, 255, 255, 0.75);
+  text-shadow: 0 0 2px #000;
+  background: transparent;
+  transition: background-color 80ms linear;
+}
+
+/* Thicker line marks the physical boundary between tiles, so the hardware
+   layout stays legible even once individual cells get too small to read. */
+.grid-cell.tile-edge-right {
+  border-right: 2px solid rgba(255, 255, 255, 0.35);
+}
+
+.grid-cell.tile-edge-bottom {
+  border-bottom: 2px solid rgba(255, 255, 255, 0.35);
+}
+
+/* Semi-transparent so the camera overlay underneath stays visible. */
+.grid-cell.active {
+  background: color-mix(in srgb, var(--led-color) 45%, transparent);
+  border-color: var(--led-color);
+  color: var(--led-text);
+  text-shadow: none;
+}
+
+/* Preview off: no camera, so lit cells are filled like the real LEDs.
+   The skeleton stream moves above the grid; "screen" makes its black
+   background transparent, leaving only the lines. */
+.preview-off .grid-cell.active {
+  background: color-mix(in srgb, var(--led-color) 70%, transparent);
+}
+
+.preview-off #stream {
+  z-index: 3;
+  mix-blend-mode: screen;
+  pointer-events: none;
+}
+
+/* Shown over the grid while the boards show their id or are off. */
+#board-mode-banner {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 4;
+  padding: 6px 12px;
+  background: rgba(0, 0, 0, 0.8);
+  border: 1px solid var(--color-7);
+  color: var(--color-8);
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+#board-mode-banner[hidden] {
+  display: none;
+}
+
+.grid-cell.probe-active {
+  background: rgba(220, 180, 40, 0.85);
+  border-color: #e8c040;
+  box-shadow: 0 0 6px rgba(232, 192, 64, 0.6);
+  color: #111;
+  text-shadow: none;
+}
+
+/* Until the first /api/state arrives the controls show HTML defaults, not
+   the server's values — block them so nothing stale gets posted. */
+.loading #controls {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+/* --- Controls column ------------------------------------------------------ */
+
+#controls {
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-4) transparent;
+}
+
+.tool-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 10px;
+  border: 1px solid var(--color-4);
+  background: var(--color-2);
+}
+
+.control-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+
+.value {
+  color: var(--color-8);
+  font-variant-numeric: tabular-nums;
+}
+
+.parts-container,
+.button-group,
+.slider-container {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* Every button row is a grid of equal columns, so all buttons are the same
+   size — also when they wrap to a new row. --btn-min fits the longest label
+   ("Confidence"); the grid fits as many columns as the panel allows
+   (4 on desktop, fewer on narrow screens). */
+.parts-grid,
+.buttons-container {
+  --btn-min: 84px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(var(--btn-min), 100%), 1fr));
+  gap: 5px;
+}
+
+/* --- Buttons -------------------------------------------------------------- */
+
+.toggle-btn {
+  flex: 1 1 auto;
+  /* never narrower than its label (safety net: the text never clips) */
+  min-width: max-content;
+  min-height: var(--btn-h);
+  padding: 6px 4px;
+  border: 1px solid transparent;
+  background-color: var(--color-3);
+  color: var(--text-1);
+  font-family: inherit;
+  font-size: 0.62rem;
+  letter-spacing: 0;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition: background-color 90ms ease, color 90ms ease, border-color 90ms ease,
+    transform 60ms ease;
+}
+
+.toggle-btn:hover {
+  background-color: var(--color-4);
+  color: var(--text-2);
+}
+
+.toggle-btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.toggle-btn:focus-visible {
+  outline: 2px solid var(--color-8);
+  outline-offset: 1px;
+}
+
+.toggle-btn.active {
+  background-color: var(--color-5);
+  border-color: var(--color-7);
+  color: var(--color-8);
+}
+
+.toggle-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.toggle-btn:disabled:hover {
+  background-color: var(--color-3);
+  color: var(--text-1);
+}
+
+.toggle-btn.active:disabled:hover {
+  background-color: var(--color-5);
+  color: var(--color-8);
+}
+
+
+/* --- Sliders -------------------------------------------------------------- */
+
+.slider-wrapper {
+  position: relative;
+  width: 100%;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  touch-action: none;
+}
+
+/* Label + value drawn inside the bar; "difference" keeps them readable
+   over both the filled and the empty part. */
+.slider-text {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 8px;
+  font-size: 0.62rem;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  white-space: nowrap;
+  color: #fff;
+  mix-blend-mode: difference;
+  pointer-events: none;
+}
+
+.slider-text .value {
+  color: inherit;
+}
+
+.slider-wrapper::before,
+.slider-wrapper::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100%;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.slider-wrapper::before {
+  width: 100%;
+  background: var(--color-3);
+}
+
+.slider-wrapper::after {
+  width: calc(var(--slider-value, 0) * 100%);
+  background: var(--color-7);
+}
+
+.range-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  outline: none;
+  cursor: pointer;
+  position: relative;
+  z-index: 2;
+  touch-action: none;
+}
+
+.range-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 4px;
+  height: 22px;
+  background: var(--color-8);
+  cursor: grab;
+}
+
+.range-slider::-moz-range-thumb {
+  width: 4px;
+  height: 22px;
+  border: none;
+  border-radius: 0;
+  background: var(--color-8);
+  cursor: grab;
+}
+
+.range-slider::-moz-range-track {
+  background: transparent;
+  border: none;
+}
+
+.range-slider:focus-visible {
+  outline: 2px solid var(--color-8);
+  outline-offset: 2px;
+}
+
+/* --- LED colour picker ---------------------------------------------------- */
+
+.color-container {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.color-container .control-label {
+  flex: 1;
+  gap: 8px;
+  justify-content: flex-start;
+}
+
+#led-color-input {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 3rem;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--color-4);
+  background: var(--color-3);
+  cursor: pointer;
+}
+
+#led-color-input::-webkit-color-swatch-wrapper {
+  padding: 2px;
+}
+
+#led-color-input::-webkit-color-swatch {
+  border: none;
+}
+
+#led-color-input::-moz-color-swatch {
+  border: none;
+}
+
+/* --- Wiring probe --------------------------------------------------------- */
+
+.probe-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.probe-status {
+  font-size: 0.62rem;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--text-2);
+  min-width: 3em;
+}
+
+#probe-toggle-btn.active {
+  background-color: var(--color-5);
+  color: var(--color-8);
+}
+
+#probe-readout {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.6rem;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+#probe-readout strong {
+  color: var(--color-8);
+  font-size: 0.8rem;
+}
+
+/* Module picker mirrors the physical install layout (module_id = row *
+   installModulesX + col). */
+.module-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--module-cols, 4), minmax(0, 1fr));
+  gap: 4px;
+}
+
+.module-btn {
+  min-width: 0;
+  padding: 4px;
+}
+
+body.probe-mode #controls .slider-container:not(#brightness-container),
+body.probe-mode #controls .color-container,
+body.probe-mode #controls .parts-container,
+body.probe-mode #skeleton-btn,
+body.probe-mode #preview-container,
+body.probe-mode #invert-btn {
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+/* --- Portrait / phone: matrix on top, controls below ---------------------- */
+
+@media (orientation: portrait), (max-width: 640px) {
+  #app {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 46%) minmax(0, 1fr);
+  }
+
+  #title {
+    font-size: 0.72rem;
+    letter-spacing: 1px;
+  }
+
+  #status-bar {
+    font-size: 0.55rem;
+    gap: 10px;
+  }
+
+  #status-host {
+    display: none;
+  }
+}
+
+/* Short landscape screens (phones on their side): tighter spacing. */
+@media (max-height: 480px) and (orientation: landscape) {
+  :root {
+    --gap: 6px;
+    --btn-h: 26px;
+  }
+
+  .tool-panel {
+    gap: 8px;
+    padding: 8px;
+  }
+}
+
+/* Touch screens: slightly taller targets. */
+@media (pointer: coarse) {
+  :root {
+    --btn-h: 34px;
+  }
+
+  .slider-wrapper {
+    height: 28px;
+  }
+
+  .range-slider::-webkit-slider-thumb {
+    width: 8px;
+    height: 28px;
+  }
+
+  .range-slider::-moz-range-thumb {
+    width: 8px;
+    height: 28px;
+  }
+}
+
+/* --- Live paint ------------------------------------------------------------ */
+
+/* Painting owns the pointer: no scrolling or zooming while drawing on touch. */
+.paint-mode #grid-display {
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
