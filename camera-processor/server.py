@@ -28,8 +28,8 @@ import person
 import shared
 import udp_push
 from capture import capture_loop
-from http_api import COLOR_HEADER, AppHandler
-from netinfo import lan_ips, local_ip
+from http_api import AppHandler
+from netinfo import board_config_host, lan_ips
 from probe import probe_loop
 from process import ProcessingSettings
 from shared import current_frame, normalise_color, state, unit
@@ -119,32 +119,37 @@ def _start_pusher() -> None:
     shared.set_pusher(pusher)
 
 
+BANNER_LABEL_WIDTH = 20
+
+
+def _line(label: str, value: object) -> None:
+    print(f"{label:<{BANNER_LABEL_WIDTH}}{value}")
+
+
 def _print_banner(args: argparse.Namespace) -> None:
+    """Start-up summary: where to open the debugger, and what the board's
+    PROCESSOR_HOST must be compared with what config.h has."""
     ips = lan_ips()
-    print(f"Running on port {args.port}")
-    print(f"Target FPS: {args.fps}")
-    print(f"Debugger UI: http://localhost:{args.port}/  (this machine)")
-    for ip in ips:
-        print(f"             http://{ip}:{args.port}/  (local network — use this as PROCESSOR_HOST)")
+    print("\n::: OPHELIA :::\n")
+
+    _line("Local Debugger", f"http://localhost:{args.port}/")
+    for i, ip in enumerate(ips):
+        _line("Remote Debugger" if i == 0 else "", f"http://{ip}:{args.port}/")
     if not ips:
-        print("             (no local network address found — is WiFi connected?)")
-    route_ip = local_ip()
-    if route_ip not in ips and route_ip != "127.0.0.1":
-        print(f"Note: internet traffic goes via {route_ip} (VPN?). If boards can't connect,")
-        print("      allow LAN access in the VPN settings or pause the VPN.")
-    print(f"Install grid: {config.INSTALL_COLS}×{config.INSTALL_ROWS}  "
-          f"({config.MODULE_COUNT} module(s), {config.BYTES_PER_MODULE} bytes each)")
-    print(f"Process crop: {config.PROCESS_WIDTH}×{config.PROCESS_HEIGHT}  "
-          f"(cells {config.CELL_ASPECT_W}:{config.CELL_ASPECT_H})")
-    print(f"Camera:      {args.camera} {args.index!r}")
-    print(f"Detector:    MediaPipe {state.model_name}  (confidence ≥ {state.settings.confidence:.2f})")
-    print(f"Parts:       {', '.join(state.settings.parts) or '(none)'}")
-    print(f"LED colour:  {state.display_color}  (header {COLOR_HEADER})")
-    print(f"Boards:      UDP push on port {config.SERVER_UDP_PORT} (HELLO → frames)"
-          f"{'' if shared.pusher else '  [UNAVAILABLE]'}")
-    print(f"             HTTP fallback GET /api/module/{{id}}  (0–{config.MODULE_COUNT - 1})")
-    print(f"LED level:   {state.display_brightness:.2f} of the board's MAX_BRIGHTNESS")
-    print("Press Ctrl+C to stop.")
+        _line("Remote Debugger", "(no local network — is WiFi connected?)")
+    print()
+
+    _line("PROCESSOR_HOST", ips[0] if ips else "(no local network)")
+    board_host = board_config_host()
+    if board_host is not None:
+        _line("config.h", board_host)
+    print()
+
+    boards = config.MODULE_COUNT
+    _line("Camera", f"{args.camera.upper()} {args.index}")
+    _line("grid", f"{config.INSTALL_COLS}×{config.INSTALL_ROWS} · {boards} board{'s' if boards != 1 else ''}"
+                  f" · {config.BYTES_PER_MODULE} bytes per frame")
+    print("\nCtrl+C to stop.")
 
 
 def main() -> int:

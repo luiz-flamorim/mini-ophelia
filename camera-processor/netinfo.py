@@ -5,6 +5,13 @@ from __future__ import annotations
 import re
 import socket
 import subprocess
+from pathlib import Path
+from typing import Optional
+
+# The board's local settings — read only to show its PROCESSOR_HOST at start-up.
+BOARD_CONFIG = Path(__file__).resolve().parent.parent / "display-controller" / "config.h"
+# An uncommented `constexpr const char* PROCESSOR_HOST = "…";` line.
+PROCESSOR_HOST_LINE = re.compile(r'^\s*constexpr\s+const\s+char\s*\*\s*PROCESSOR_HOST\s*=\s*"([^"]*)"', re.M)
 
 # Interface name prefixes that are tunnels/virtual, never the LAN the boards are on.
 VIRTUAL_IFACE_PREFIXES = (
@@ -66,6 +73,18 @@ def _interface_ipv4s() -> list[tuple[str, str]]:
         if pairs:
             return pairs
     return []
+
+
+def board_config_host() -> Optional[str]:
+    """PROCESSOR_HOST from display-controller/config.h, or None if there's no such file.
+
+    Only the file: the board may still run an older flash.
+    """
+    try:
+        match = PROCESSOR_HOST_LINE.search(BOARD_CONFIG.read_text(encoding="utf-8"))
+    except OSError:
+        return None
+    return match.group(1) if match else None
 
 
 def lan_ips() -> list[str]:
