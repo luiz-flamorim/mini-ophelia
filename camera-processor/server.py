@@ -48,7 +48,7 @@ def parse_args() -> argparse.Namespace:
                         help="Camera number (0 = Mac built-in) or a /dev/video* path on Linux")
     parser.add_argument("--color", default=config.DISPLAY_COLOR, help="LED colour, e.g. '#FFFFFF'")
     parser.add_argument("--brightness", type=float, default=config.DISPLAY_BRIGHTNESS,
-                        help="LED brightness 0.0–1.0 (fraction of the board's MAX_BRIGHTNESS)")
+                        help="LED brightness 0.0–1.0 (the debugger slider; capped by the board's MAX_BRIGHTNESS)")
     parser.add_argument("--fps", type=float, default=config.TARGET_FPS)
     parser.add_argument("--model", choices=person.MODELS, default=config.PERSON_MODEL,
                         help="multiclass = body parts, ≤ ~2 m (default) · selfie = fastest, ≤ ~2 m · pose = further away")

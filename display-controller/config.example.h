@@ -65,13 +65,21 @@ constexpr bool MATRIX_SERPENTINE = false;
 constexpr bool MATRIX_FLIP_X = false;
 constexpr bool MATRIX_FLIP_Y = false;
 
-// --- Brightness (0–255) ---
+// --- Brightness ---
+// In LED steps: 1 step = the LEDs' own lowest value, 255 = full.
 // The board overheats at high brightness. MAX_BRIGHTNESS is a hard cap: the
-// debugger's Brightness slider (0–100%) only scales within it.
+// debugger's Brightness slider (0–100%) goes from MIN_BRIGHTNESS to it, on a
+// perceptual (log) curve, so equal slider moves look like equal changes.
 constexpr uint8_t MAX_BRIGHTNESS = 30;
-// Used for the boot test and until the processor sends a level.
-constexpr uint8_t BRIGHTNESS = 1;  // ≈2% of MAX_BRIGHTNESS, the lowest step (matches the debugger default)
-constexpr uint8_t DEFAULT_LEVEL = (static_cast<uint16_t>(BRIGHTNESS) * 255) / MAX_BRIGHTNESS;
+// Lowest lit level. Below 1 step the board dithers: each LED switches between
+// its two nearest values fast, and the eye sees the average (dimmer than the
+// LEDs can show steadily). If it flickers, raise this to 1.0 or set DITHER false.
+constexpr float MIN_BRIGHTNESS = 0.25f;
+constexpr bool DITHER = true;
+// Boot test level, in LED steps.
+constexpr uint8_t BRIGHTNESS = 1;
+// Level (0–255 = slider 0–100%) used until the processor sends one; ≈2%, the debugger default.
+constexpr uint8_t DEFAULT_LEVEL = 5;
 
 // --- Signal loss ---
 // No frame for NO_DATA_GRACE_MS (server down, WiFi lost, stopped serving) →

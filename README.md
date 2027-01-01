@@ -111,9 +111,9 @@ A mini ESP32-S3 board with an 8×8 RGB LED matrix on the front. It's a Waveshare
 | LED matrix | 8×8 **WS2812** RGB LEDs, data on **GPIO 14** |
 | Colour order | RGB (`NEO_RGB`). Swap to `NEO_GRB` in `config.h` if red shows as green |
 
-**Brightness warning:** the matrix sits right on the board and overheats at high brightness. The hard cap `MAX_BRIGHTNESS` (30) is in `config.h`. The debugger's Brightness slider (0–100%) only scales within that cap and starts at **2%** (`DISPLAY_BRIGHTNESS` in `config.py`). `BRIGHTNESS` (1, the lowest step, ≈2%) is used for the boot test and until the processor sends a level.
+**Brightness warning:** the matrix sits right on the board and overheats at high brightness. The hard cap `MAX_BRIGHTNESS` (30) is in `config.h`. The debugger's Brightness slider (0–100%) goes from `MIN_BRIGHTNESS` (0.25 of an LED step) to that cap on a perceptual (log) curve, so equal moves look like equal changes. It starts at **2%** (`DISPLAY_BRIGHTNESS` in `config.py`). `BRIGHTNESS` (1 step) is the boot-test level; `DEFAULT_LEVEL` (≈2%) is used until the processor sends one.
 
-**At 2% there are almost no brightness steps:** the board runs at its lowest level, so each colour channel is simply on or off. Mixed colours (e.g. `#406080`) can look black or shift, and the signal-loss fade becomes a cut rather than a smooth dim. Raise the slider for subtle colours; 1% rounds down to dark. The build fails if `BRIGHTNESS` exceeds the cap.
+**Below one LED step the board dithers:** the LEDs' lowest steady value is 1 of 255 per colour channel. To look dimmer, each LED switches between its two nearest values at 250 Hz and the eye sees the average (each LED is offset, so the total light stays steady). This also makes the signal-loss fade smooth down to dark. If it flickers, raise `MIN_BRIGHTNESS` to 1.0 or set `DITHER = false`. Mixed colours (e.g. `#406080`) keep their tint better at higher levels. The build fails if `BRIGHTNESS` exceeds the cap.
 
 **pioarduino settings** (in `platformio.ini`):
 - `board = esp32-s3-devkitc-1` is the generic S3 entry, adjusted to 4 MB flash with `default.csv` partitions.
@@ -191,7 +191,7 @@ Useful flags (defaults come from `config.py`):
 .venv/bin/python camera-processor/main.py --invert             # flip silhouette
 .venv/bin/python camera-processor/main.py --no-morphology      # skip mask clean-up
 .venv/bin/python camera-processor/main.py --color "#FF0000"    # starting LED colour
-.venv/bin/python camera-processor/main.py --brightness 0.2     # starting LED level (0–1 of MAX_BRIGHTNESS)
+.venv/bin/python camera-processor/main.py --brightness 0.2     # starting LED level (0–1 = the slider)
 ```
 
 ## Person detection
@@ -268,7 +268,7 @@ Open the address the server prints, e.g. `http://<processor-ip>:8080`. You can:
 - toggle the **skeleton** (on by default): body points in blue, hand points in amber (debugger only, never sent to the board)
 - pick a **preview**: Off (default, above), Overlay (live camera with the person mask, outlined at the confidence cut-off), Mask (black and white), Confidence (heatmap with the cut-off line)
 - tune **Confidence**, **Cell fill** and **Smoothing**, and invert the mask
-- set the **Brightness** (0–100% of `MAX_BRIGHTNESS`); it stays usable during the probe
+- set the **Brightness** (0–100%, up to `MAX_BRIGHTNESS`, log curve); it stays usable during the probe
 - pick the **LED colour**; colour and brightness reach the boards within ~0.1 s
 - see which **boards** are connected (status bar)
 - control the **boards** (all at once): **Live** (camera frames), **Show ID** (each board shows its own `MODULE_ID` as digits), **Off** (LEDs off; boards stay connected and awake). A label over the grid shows when the boards aren't live
@@ -329,7 +329,7 @@ The board sends hellos first, so the Mac never needs to know the board's IP. Sin
 | 5 | module id |
 | 6–7 | frame number (big-endian, wraps). Same number = resend |
 | 8–10 | LED colour R, G, B |
-| 11 | brightness 0–255 (fraction of `MAX_BRIGHTNESS`) |
+| 11 | brightness 0–255 (the slider; the board maps it to `MIN_BRIGHTNESS`–`MAX_BRIGHTNESS`) |
 | 12 | board mode: 0 live, 1 show id, 2 LEDs off |
 | 13… | payload: the same packed bits as `GET /api/module/{id}` |
 
@@ -395,7 +395,7 @@ Edit `config.h`:
 - **Transport:** `USE_UDP = true` (push, default) or `false` (HTTP polling)
 - **Module identity:** `MODULE_ID` must be unique per board once there are several modules
 - **Matrix:** colour order, zig-zag wiring and flips (see the boot test below)
-- **Brightness:** `MAX_BRIGHTNESS` is the hard cap. `BRIGHTNESS` is the start-up level
+- **Brightness:** `MAX_BRIGHTNESS` is the hard cap, `MIN_BRIGHTNESS` the lowest lit level (below 1 step = dithered), `DITHER` on/off. `BRIGHTNESS` is the boot-test level, `DEFAULT_LEVEL` the level until the processor sends one
 - **Boot test:** `RUN_BOOT_TEST` (on/off), `BOOT_WAVE_MS` (0.6 s per wave), `BOOT_WAVE_ROUNDS` (2), `ID_SHOW_MS` (5 s)
 
 `config.h` is gitignored, so credentials stay local.

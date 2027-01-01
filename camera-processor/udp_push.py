@@ -13,7 +13,7 @@ Protocol (all integers big-endian) — keep in sync with display-controller/udp_
     5  1  module id
     6  2  frame sequence number (wraps at 65535) — lets the board count drops
     8  3  LED colour R, G, B
-   11  1  brightness 0–255 (fraction of the board's MAX_BRIGHTNESS)
+   11  1  brightness 0–255 (slider 0–100%: the board maps it MIN_BRIGHTNESS → MAX_BRIGHTNESS on a log curve)
    12  1  board mode: 0 live, 1 show its id, 2 LEDs off (see BOARD_MODES)
    13  N  packed module bits (N = config.BYTES_PER_MODULE, MSB-first)
 

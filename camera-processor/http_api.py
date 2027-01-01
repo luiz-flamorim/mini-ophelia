@@ -34,7 +34,7 @@ STREAM_WAIT_S = 0.5  # the video stream re-checks state.running at least this of
 # LED colour, brightness and board mode travel in headers so the module payload
 # stays pure bits (same byte contract as the original project).
 COLOR_HEADER = "X-Display-Color"
-BRIGHTNESS_HEADER = "X-Display-Brightness"  # 0–255, fraction of the board's MAX_BRIGHTNESS
+BRIGHTNESS_HEADER = "X-Display-Brightness"  # 0–255 (slider 0–100%: the board maps it MIN_BRIGHTNESS → MAX_BRIGHTNESS on a log curve)
 MODE_HEADER = "X-Display-Mode"  # live | id | off (udp_push.BOARD_MODES)
 
 

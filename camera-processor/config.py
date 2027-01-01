@@ -196,7 +196,8 @@ MIN_CONTOUR_AREA = 50
 # Hex RGB sent to the boards in every UDP frame (and X-Display-Color over HTTP).
 # Changeable live from the debugger. Brightness is capped on the board (config.h).
 DISPLAY_COLOR = "#FFFFFF"
-# LED brightness as a fraction (0.0–1.0) of the board's MAX_BRIGHTNESS (config.h).
+# LED brightness 0.0–1.0 (the debugger slider). The board maps it from its
+# MIN_BRIGHTNESS to MAX_BRIGHTNESS (config.h) on a log curve.
 # The board's cap always wins, so this can't overheat it. Live slider in the debugger.
 DISPLAY_BRIGHTNESS = 0.02
 

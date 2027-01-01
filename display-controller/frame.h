@@ -15,7 +15,7 @@ enum BoardMode : uint8_t {
 struct Frame {
   uint8_t bits[BYTES_PER_MODULE];  // packed cells, MSB-first (same as the processor)
   uint32_t color;                  // 0xRRGGBB
-  uint8_t level;                   // brightness 0–255 = fraction of MAX_BRIGHTNESS
+  uint8_t level;                   // brightness 0–255 = the slider (log curve to MAX_BRIGHTNESS)
   uint8_t mode;                    // BoardMode
   uint16_t seq;                    // frame number (UDP only) — repeats on resends
   bool hasSeq;                     // false for HTTP frames
