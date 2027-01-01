@@ -71,11 +71,9 @@ constexpr bool MATRIX_FLIP_Y = false;
 // debugger's Brightness slider (0–100%) goes from MIN_BRIGHTNESS to it, on a
 // perceptual (log) curve, so equal slider moves look like equal changes.
 constexpr uint8_t MAX_BRIGHTNESS = 30;
-// Lowest lit level. Below 1 step the board dithers: each LED switches between
-// its two nearest values fast, and the eye sees the average (dimmer than the
-// LEDs can show steadily). If it flickers, raise this to 1.0 or set DITHER false.
-constexpr float MIN_BRIGHTNESS = 0.25f;
-constexpr bool DITHER = true;
+// Lowest lit level (1 = the LEDs' lowest steady value). For dimmer, use a
+// tinted / smoked cover over the matrix.
+constexpr uint8_t MIN_BRIGHTNESS = 1;
 // Boot test level, in LED steps.
 constexpr uint8_t BRIGHTNESS = 1;
 // Level (0–255 = slider 0–100%) used until the processor sends one; ≈2%, the debugger default.

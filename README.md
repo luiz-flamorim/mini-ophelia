@@ -111,9 +111,9 @@ A mini ESP32-S3 board with an 8×8 RGB LED matrix on the front. It's a Waveshare
 | LED matrix | 8×8 **WS2812** RGB LEDs, data on **GPIO 14** |
 | Colour order | RGB (`NEO_RGB`). Swap to `NEO_GRB` in `config.h` if red shows as green |
 
-**Brightness warning:** the matrix sits right on the board and overheats at high brightness. The hard cap `MAX_BRIGHTNESS` (30) is in `config.h`. The debugger's Brightness slider (0–100%) goes from `MIN_BRIGHTNESS` (0.25 of an LED step) to that cap on a perceptual (log) curve, so equal moves look like equal changes. It starts at **2%** (`DISPLAY_BRIGHTNESS` in `config.py`). `BRIGHTNESS` (1 step) is the boot-test level; `DEFAULT_LEVEL` (≈2%) is used until the processor sends one.
+**Brightness warning:** the matrix sits right on the board and overheats at high brightness. The hard cap `MAX_BRIGHTNESS` (30) is in `config.h`. The debugger's Brightness slider (0–100%) goes from `MIN_BRIGHTNESS` (1, the LEDs' lowest step) to that cap on a perceptual (log) curve, so equal moves look like equal changes. It starts at **2%** (`DISPLAY_BRIGHTNESS` in `config.py`). `BRIGHTNESS` (1 step) is the boot-test level; `DEFAULT_LEVEL` (≈2%) is used until the processor sends one.
 
-**Below one LED step the board dithers:** the LEDs' lowest steady value is 1 of 255 per colour channel. To look dimmer, each LED switches between its two nearest values at 250 Hz and the eye sees the average (each LED is offset, so the total light stays steady). This also makes the signal-loss fade smooth down to dark. If it flickers, raise `MIN_BRIGHTNESS` to 1.0 or set `DITHER = false`. Mixed colours (e.g. `#406080`) keep their tint better at higher levels. The build fails if `BRIGHTNESS` exceeds the cap.
+**The lowest level is 1 of 255 per colour channel**, the LEDs' lowest steady value (flickering them on and off to look dimmer is visible, so the board doesn't). For a dimmer piece, put a tinted or smoked cover over the matrix. Mixed colours (e.g. `#406080`) keep their tint better at higher levels. The build fails if `BRIGHTNESS` exceeds the cap.
 
 **pioarduino settings** (in `platformio.ini`):
 - `board = esp32-s3-devkitc-1` is the generic S3 entry, adjusted to 4 MB flash with `default.csv` partitions.
@@ -395,7 +395,7 @@ Edit `config.h`:
 - **Transport:** `USE_UDP = true` (push, default) or `false` (HTTP polling)
 - **Module identity:** `MODULE_ID` must be unique per board once there are several modules
 - **Matrix:** colour order, zig-zag wiring and flips (see the boot test below)
-- **Brightness:** `MAX_BRIGHTNESS` is the hard cap, `MIN_BRIGHTNESS` the lowest lit level (below 1 step = dithered), `DITHER` on/off. `BRIGHTNESS` is the boot-test level, `DEFAULT_LEVEL` the level until the processor sends one
+- **Brightness:** `MAX_BRIGHTNESS` is the hard cap, `MIN_BRIGHTNESS` the lowest lit level (1). `BRIGHTNESS` is the boot-test level, `DEFAULT_LEVEL` the level until the processor sends one
 - **Boot test:** `RUN_BOOT_TEST` (on/off), `BOOT_WAVE_MS` (0.6 s per wave), `BOOT_WAVE_ROUNDS` (2), `ID_SHOW_MS` (5 s)
 
 `config.h` is gitignored, so credentials stay local.

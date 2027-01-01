@@ -55,33 +55,8 @@ uint16_t streamIndexToLed(uint16_t streamIndex) {
 
 // --- Brightness --------------------------------------------------------------
 // One scale for everything: level (slider) × colour × fade, in LED steps
-// (1 step = the LEDs' own lowest value). Fractions below DITHER_BELOW_STEPS are
-// shown by dithering: an LED alternates between its two nearest values fast
-// enough (DITHER_TICK_MS) that the eye sees the average — dimmer than 1 step.
-constexpr float DITHER_BELOW_STEPS = 4.0f;  // dither only at low levels (no flicker above)
-constexpr float DITHER_CUTOFF = 0.5f;       // × MIN_BRIGHTNESS: below this the LED is off (no slow twinkle at the end of a fade)
-constexpr uint32_t DITHER_TICK_MS = 4;      // 250 Hz while dithering (one show() ≈ 2 ms)
-
-static_assert(MIN_BRIGHTNESS > 0.0f && MIN_BRIGHTNESS <= MAX_BRIGHTNESS, "MIN_BRIGHTNESS must be within 0–MAX_BRIGHTNESS");
-
-struct Steps {
-  float r, g, b;
-};
-
-// Dithering threshold: an LED shows the next value up when a channel's fraction
-// is above its threshold. The threshold moves each tick along the golden-ratio
-// sequence (evenly spread over 0–1), so over time each channel is "up" exactly
-// its fraction of the ticks. Each LED is offset, so they don't blink together.
-constexpr float GOLDEN = 0.618034f;
-float tickThreshold = 0.0f;
-
-void ditherAdvance() {
-  tickThreshold = fmodf(tickThreshold + GOLDEN, 1.0f);
-}
-
-float ledThreshold(uint16_t led) {
-  return fmodf(tickThreshold + led * GOLDEN, 1.0f);
-}
+// (1 step = the LEDs' own lowest value), rounded once.
+static_assert(MIN_BRIGHTNESS >= 1 && MIN_BRIGHTNESS <= MAX_BRIGHTNESS, "MIN_BRIGHTNESS must be within 1–MAX_BRIGHTNESS");
 
 // Processor level (0–255) → LED steps for a full (255) channel, on a log curve:
 // equal slider moves look like equal changes. 1 → MIN_BRIGHTNESS, 255 → MAX_BRIGHTNESS.
@@ -92,41 +67,13 @@ float levelToSteps(uint8_t level) {
   return MIN_BRIGHTNESS * powf(static_cast<float>(MAX_BRIGHTNESS) / MIN_BRIGHTNESS, (level - 1) / 254.0f);
 }
 
-// Target LED steps per channel for a colour at a level, times the fade.
-Steps targetSteps(uint32_t color, uint8_t level, float fade) {
+// The LED colour for a colour at a level, times the fade.
+uint32_t ledColor(uint32_t color, uint8_t level, float fade) {
   const float full = levelToSteps(level) * fade / 255.0f;
-  const float cutoff = MIN_BRIGHTNESS * DITHER_CUTOFF;
   auto channel = [&](uint8_t shift) {
-    const float steps = ((color >> shift) & 0xFF) * full;
-    return steps < cutoff ? 0.0f : steps;
+    return static_cast<uint8_t>(roundf(((color >> shift) & 0xFF) * full));
   };
-  return {channel(16), channel(8), channel(0)};
-}
-
-bool needsDither(float steps) {
-  return DITHER && steps > 0.0f && steps < DITHER_BELOW_STEPS && steps != floorf(steps);
-}
-
-bool needsDither(const Steps& s) {
-  return needsDither(s.r) || needsDither(s.g) || needsDither(s.b);
-}
-
-// One channel's LED value this tick.
-uint8_t channelValue(float steps, float threshold) {
-  if (!needsDither(steps)) {
-    const float value = roundf(steps);
-    // Without dithering the lowest lit value is 1 step.
-    return static_cast<uint8_t>(constrain(steps > 0.0f && value < 1.0f ? 1.0f : value, 0.0f, 255.0f));
-  }
-  const float whole = floorf(steps);
-  return static_cast<uint8_t>(steps - whole > threshold ? whole + 1.0f : whole);
-}
-
-// The colour for one lit LED this tick (one threshold for all three channels,
-// so colours don't shimmer).
-uint32_t ledColor(uint16_t led, const Steps& s) {
-  const float threshold = ledThreshold(led);
-  return matrix.Color(channelValue(s.r, threshold), channelValue(s.g, threshold), channelValue(s.b, threshold));
+  return matrix.Color(channel(16), channel(8), channel(0));
 }
 
 // Boot test: each colour floods out from the centre of the module as a growing
@@ -208,23 +155,21 @@ float fadeLevel(uint32_t sinceLastFrameMs) {
   return remaining * remaining;
 }
 
-void renderId(const Steps& steps) {
+void renderId(uint32_t on) {
   for (uint8_t row = 0; row < MODULE_ROWS; row++) {
     for (uint8_t col = 0; col < MODULE_COLS; col++) {
-      const uint16_t led = ledAt(row, col);
-      matrix.setPixelColor(led, idPixelOn(MODULE_ID, row, col) ? ledColor(led, steps) : 0);
+      matrix.setPixelColor(ledAt(row, col), idPixelOn(MODULE_ID, row, col) ? on : 0);
     }
   }
   matrix.show();
 }
 
-void renderFrame(const uint8_t* bytes, const Steps& steps) {
+void renderFrame(const uint8_t* bytes, uint32_t on) {
   for (uint16_t streamIndex = 0; streamIndex < MODULE_CELLS; streamIndex++) {
     const uint16_t byteIndex = streamIndex / 8;
     const uint8_t bit = 7 - (streamIndex % 8);
     const bool isActive = (bytes[byteIndex] >> bit) & 1;
-    const uint16_t led = streamIndexToLed(streamIndex);
-    matrix.setPixelColor(led, isActive ? ledColor(led, steps) : 0);
+    matrix.setPixelColor(streamIndexToLed(streamIndex), isActive ? on : 0);
   }
   matrix.show();
 }
@@ -275,22 +220,17 @@ void displayTask(void*) {
       Serial.println(mode == BOARD_SHOW_ID ? "Board: showing id" : mode == BOARD_OFF ? "Board: LEDs off" : "Board: live");
     }
 
-    const Steps steps = targetSteps(color, brightnessLevel, fade);
-    const bool dithering = mode != BOARD_OFF && needsDither(steps);
-    const bool changed = version != renderedVersion || fade != renderedFade || brightnessLevel != renderedLevel ||
-                         color != renderedColor || mode != renderedMode;
-
-    // Push to the LEDs when something visible changed — or every tick while
-    // dithering, since the dither itself changes the LEDs.
-    if (changed || dithering) {
-      ditherAdvance();
+    // Only push to the LEDs when something visible changed.
+    if (version != renderedVersion || fade != renderedFade || brightnessLevel != renderedLevel ||
+        color != renderedColor || mode != renderedMode) {
+      const uint32_t on = ledColor(color, brightnessLevel, fade);
       if (mode == BOARD_SHOW_ID) {
-        renderId(steps);
+        renderId(on);
       } else if (mode == BOARD_OFF) {
         matrix.clear();
         matrix.show();
       } else {
-        renderFrame(frame, steps);
+        renderFrame(frame, on);
       }
       renderedVersion = version;
       renderedFade = fade;
@@ -299,15 +239,15 @@ void displayTask(void*) {
       renderedMode = mode;
     }
 
-    vTaskDelay(pdMS_TO_TICKS(dithering ? DITHER_TICK_MS : DISPLAY_TICK_MS));
+    vTaskDelay(pdMS_TO_TICKS(DISPLAY_TICK_MS));
   }
 }
 
 }  // namespace
 
 void displayBegin() {
-  // No setBrightness(): all scaling happens in one place (targetSteps /
-  // mixChannel), so values are rounded once and dithering can go below 1 step.
+  // No setBrightness(): all scaling happens in one place (ledColor /
+  // mixChannel), so values are rounded once.
   matrix.begin();
   matrix.clear();
   matrix.show();
